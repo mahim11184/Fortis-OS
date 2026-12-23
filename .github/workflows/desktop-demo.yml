@@ -1,4 +1,4 @@
-name: Fortis Desktop Demo
+name: Fortis FreeBSD Desktop Demo
 
 on:
   push:
@@ -14,24 +14,50 @@ permissions:
   contents: read
 
 jobs:
-  linux-amd64:
+  freebsd-amd64:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+
+      - name: Build natively inside FreeBSD 14.3
+        uses: vmactions/freebsd-vm@v1
         with:
-          go-version: '1.23'
-          cache: true
-      - name: Install graphics build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc libc6-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxxf86vm-dev libxext-dev
-      - name: Build native demo
-        run: |
-          mkdir -p dist
-          go build -trimpath -ldflags="-s -w" -o dist/fortis-desktop-demo-linux-amd64 ./cmd/fortis-demo
-      - uses: actions/upload-artifact@v4
+          release: '14.3'
+          usesh: true
+          copyback: true
+          prepare: |
+            pkg install -y go git pkgconf xorg
+          run: |
+            set -eux
+            uname -srm
+            mkdir -p dist
+            go version
+            go build -trimpath -ldflags="-s -w" -o dist/fortis-desktop-demo-freebsd-amd64 ./cmd/fortis-demo
+            cat > dist/README-USB.txt <<'EOF'
+            FORTIS OS — FreeBSD desktop demo payload
+
+            This executable is built natively inside FreeBSD 14.3.
+            It is a graphical UI prototype, not a complete operating system
+            and not yet a bootable USB image.
+
+            To run it from a USB drive on an already booted FreeBSD system:
+              1. Mount the USB drive.
+              2. Ensure an X11 desktop session is running.
+              3. Open a terminal in the directory containing this file.
+              4. Run: chmod +x fortis-desktop-demo-freebsd-amd64
+              5. Run: ./fortis-desktop-demo-freebsd-amd64
+
+            The next milestone is packaging the FreeBSD kernel, root filesystem,
+            startup path, and this interface into a bootable Fortis USB image.
+            EOF
+            tar -czf dist/fortis-freebsd-usb-demo-payload-amd64.tar.gz -C dist fortis-desktop-demo-freebsd-amd64 README-USB.txt
+
+      - name: Upload FreeBSD build
+        uses: actions/upload-artifact@v4
         with:
-          name: fortis-desktop-demo-linux-amd64
-          path: dist/fortis-desktop-demo-linux-amd64
+          name: fortis-freebsd-usb-demo-payload-amd64
+          path: |
+            dist/fortis-desktop-demo-freebsd-amd64
+            dist/fortis-freebsd-usb-demo-payload-amd64.tar.gz
+            dist/README-USB.txt
           if-no-files-found: error
