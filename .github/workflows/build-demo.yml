@@ -1,0 +1,51 @@
+name: Fortis OS — First Native Demo
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'cmd/**'
+      - 'go.mod'
+      - 'scripts/**'
+      - '.github/workflows/build-demo.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build FreeBSD userland (${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: true
+
+      - name: Build native FreeBSD binary
+        env:
+          GOOS: freebsd
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w" \
+            -o "dist/fortis-init-freebsd-${GOARCH}" ./cmd/fortis-init
+          file "dist/fortis-init-freebsd-${GOARCH}"
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fortis-init-freebsd-${{ matrix.arch }}
+          path: dist/fortis-init-freebsd-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 14
